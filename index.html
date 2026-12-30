@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Skynet Mini WiFi</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  *{box-sizing:border-box;font-family:Arial,sans-serif}
+  body{margin:0;background:#111827;color:#111}
+  .stripes{height:14px;background:repeating-linear-gradient(90deg,#f25218 0 60px,#fff 60px 75px,#0B2C4A 75px 135px)}
+  .wrap{max-width:480px;margin:0 auto;padding:20px}
+  .card{background:#fff;border-radius:18px;padding:24px;margin-top:20px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+  h1,h2{color:#f25218;text-align:center}
+  p{text-align:center;line-height:1.5}
+  input{width:100%;padding:14px;margin:10px 0;border:2px solid #ddd;border-radius:12px;font-size:16px;text-transform:uppercase}
+  input.normal{text-transform:none}
+  button{width:100%;padding:15px;border:0;border-radius:12px;background:#f25218;color:#fff;font-size:17px;font-weight:bold;cursor:pointer;margin-top:12px}
+  button:disabled{opacity:.6}
+  .pkg{border:2px solid #eee;border-radius:14px;padding:16px;margin:10px 0;cursor:pointer;display:flex;justify-content:space-between}
+  .pkg.selected{border-color:#f25218;background:#fff3ee}
+  .price{color:#f25218;font-weight:bold}
+  .hidden{display:none}
+  .badge{background:#f25218;color:#fff;padding:6px 12px;border-radius:20px;display:inline-block}
+</style>
+</head>
+<body>
+<div class="stripes"></div>
+<div class="wrap">
+  <div class="card" id="page1">
+    <p><span class="badge">SKYNET MINI WIFI</span></p>
+    <h1>Welcome to Skynet WiFi</h1>
+    <p>We give affordable WiFi packages at a fair price based on GBs consumed.<br><b>All packages valid for 90 days.</b></p>
+    <button onclick="show(2)">Get Started</button>
+  </div>
+
+  <div class="card hidden" id="page2">
+    <h2>Your Details</h2>
+    <input class="normal" id="name" placeholder="Full Name">
+    <input class="normal" id="phone" placeholder="Safaricom Number e.g. 0712345678" inputmode="tel">
+    <button onclick="toPackages()">Next</button>
+  </div>
+
+  <div class="card hidden" id="page3">
+    <h2>Choose Package</h2>
+    <div id="packages"></div>
+    <button onclick="show(4)">Next</button>
+  </div>
+
+  <div class="card hidden" id="page4">
+    <h2>Residence Code</h2>
+    <p>Enter your house number code<br>Example: YR21</p>
+    <input id="residence" placeholder="YR21" maxlength="4">
+    <button id="submitBtn" onclick="submitOrder()">Submit Order</button>
+  </div>
+
+  <div class="card hidden" id="page5">
+    <h2>Waiting for Approval</h2>
+    <p id="waitText">We have received your order.<br>Please wait, we will prompt you for payment on M-Pesa.</p>
+  </div>
+
+  <div class="card hidden" id="page6">
+    <h2>Almost Connected!</h2>
+    <p>Enter the last 4 digits of your M-Pesa payment reference</p>
+    <input id="pay4" placeholder="e.g. 3ABC" maxlength="4">
+    <button onclick="submitPayment()">Submit to Get Connected</button>
+  </div>
+
+  <div class="card hidden" id="page7">
+    <h2>Congratulations!</h2>
+    <p>Thank you. We are connecting you now.<br>Please wait for confirmation on WhatsApp.</p>
+    <button onclick="window.open('https://wa.me/'+CONFIG.whatsappNumber)">Message Us on WhatsApp</button>
+  </div>
+</div>
+
+<script>
+const CONFIG = {
+  firebase: {
+    apiKey: "AIzaSyCTfZLvYRy2hMZy0CzwrSgDgDYWcpm_5aI",
+    authDomain: "gift-vouchers-33793.firebaseapp.com",
+    projectId: "gift-vouchers-33793",
+    storageBucket: "gift-vouchers-33793.firebasestorage.app",
+    messagingSenderId: "914718246854",
+    appId: "1:914718246854:web:b87cddc457965a3f6e94c7"
+  },
+  telegramBotToken: "9198563913:AAE73Z1LGtDFEIDMxPLL6Xs5hULpYnq0_Ao",
+  telegramChatId: "6509695469",
+  whatsappNumber: "254723112595"
+};
+
+firebase.initializeApp(CONFIG.firebase);
+const db = firebase.firestore();
+
+const PACKAGES = [
+  {gb:5, price:1, label:"5GB Welcome Data"},
+  {gb:10, price:150, label:"10GB"},
+  {gb:15, price:250, label:"15GB"},
+  {gb:30, price:400, label:"30GB"},
+  {gb:50, price:700, label:"50GB"},
+  {gb:70, price:1000, label:"70GB"},
+  {gb:100, price:2000, label:"100GB"}
+];
+let selected = PACKAGES[3];
+let orderId = null;
+
+const pkgDiv = document.getElementById('packages');
+PACKAGES.forEach(p=>{
+  const d=document.createElement('div');
+  d.className='pkg'+(p===selected?' selected':'');
+  d.innerHTML=`<span><b>${p.label}</b><br><small>Valid 90 days</small></span><span class="price">KSh ${p.price}</span>`;
+  d.onclick=()=>{selected=p;document.querySelectorAll('.pkg').forEach(e=>e.classList.remove('selected'));d.classList.add('selected')};
+  pkgDiv.appendChild(d);
+});
+
+function show(n){
+  for(let i=1;i<=7;i++) document.getElementById('page'+i).classList.add('hidden');
+  document.getElementById('page'+n).classList.remove('hidden');
+}
+function toPackages(){
+  if(!document.getElementById('name').value.trim()) return alert("Enter full name");
+  if(!/^(07|01)\d{8}$/.test(document.getElementById('phone').value.trim())) return alert("Enter valid Safaricom number");
+  show(3);
+}
+async function sendTelegram(text, buttons){
+  await fetch(`https://api.telegram.org/bot${CONFIG.telegramBotToken}/sendMessage`,{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({chat_id:CONFIG.telegramChatId,text,reply_markup:buttons?{inline_keyboard:[buttons]}:undefined})
+  });
+}
+async function submitOrder(){
+  const code=document.getElementById('residence').value.trim().toUpperCase();
+  if(!/^[A-Z]{2}\d{2}$/.test(code)) return alert("House code must be like YR21");
+  const btn=document.getElementById('submitBtn'); btn.disabled=true; btn.textContent="Checking...";
+  const res=await db.collection("residences").doc(code).get();
+  if(!res.exists || res.data().active===false){
+    btn.disabled=false; btn.textContent="Submit Order";
+    return alert("Invalid residence code");
+  }
+  const order={
+    name:document.getElementById('name').value.trim(),
+    phone:document.getElementById('phone').value.trim(),
+    gb:selected.gb, price:selected.price,
+    residence:code, house:res.data().house||code,
+    status:"pending", paymentLast4:"",
+    createdAt:firebase.firestore.FieldValue.serverTimestamp()
+  };
+  const ref=await db.collection("orders").add(order);
+  orderId=ref.id;
+  show(5);
+  await sendTelegram(
+    `New Skynet Order\n\nName: ${order.name}\nPhone: ${order.phone}\nHouse: ${order.house} (${code})\nPackage: ${order.gb}GB - KSh ${order.price}`,
+    [{text:"✅ Approve",callback_data:"approve_"+orderId},{text:"❌ Reject",callback_data:"reject_"+orderId}]
+  );
+  db.collection("orders").doc(orderId).onSnapshot(snap=>{
+    const s=snap.data().status;
+    if(s==="approved") show(6);
+    if(s==="rejected") document.getElementById('waitText').innerHTML="❌ Order rejected.<br>Please message us on WhatsApp.";
+  });
+  pollTelegram();
+}
+let lastUpdate=0;
+function pollTelegram(){
+  setInterval(async()=>{
+    try{
+      const r=await fetch(`https://api.telegram.org/bot${CONFIG.telegramBotToken}/getUpdates?offset=${lastUpdate+1}`);
+      const j=await r.json();
+      for(const u of j.result){
+        lastUpdate=u.update_id;
+        const data=u.callback_query?.data;
+        if(data==="approve_"+orderId) await db.collection("orders").doc(orderId).update({status:"approved"});
+        if(data==="reject_"+orderId) await db.collection("orders").doc(orderId).update({status:"rejected"});
+      }
+    }catch(e){}
+  },3000);
+}
+async function submitPayment(){
+  const code=document.getElementById('pay4').value.trim().toUpperCase();
+  if(code.length!==4) return alert("Enter 4 characters");
+  await db.collection("orders").doc(orderId).update({paymentLast4:code,status:"completed"});
+  await sendTelegram(`Payment Reference Received\n\nOrder: ${orderId}\nLast 4: ${code}\nConnect this client now.`);
+  show(7);
+}
+</script>
+</body>
+</html>
